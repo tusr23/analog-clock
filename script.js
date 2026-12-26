@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const hr = $('hour'), min = $('min'), sec = $('sec'), ticks = $('ticks');
+const hr = $('hour'), min = $('min'), sec = $('sec'), gmtHand = $('gmtHand'), ticks = $('ticks'), bezelGmtRing = $('bezelGmtRing');
 const worldModalBackdrop = $('worldModalBackdrop'), worldModal = $('worldModal'), worldModalTrigger = $('worldModalTrigger');
 const citySearchInput = $('citySearchInput'), searchClearBtn = $('searchClearBtn');
 const searchResultsSection = $('searchResultsSection'), searchResultCount = $('searchResultCount');
@@ -7,6 +7,8 @@ const searchResultsGrid = $('searchResultsGrid'), pinnedGrid = $('pinnedGrid'), 
 const brandSub = $('brandSub'), headerLocDisplay = $('headerLocationDisplay');
 const headerLocFlag = $('headerLocFlag'), headerLocName = $('headerLocName'), headerLocTime = $('headerLocTime');
 const headerLocOffset = $('headerLocOffset'), headerLocDayNight = $('headerLocDayNight');
+const dateDay = $('dateDay'), dateNum = $('dateNum');
+const gmtBadge = $('gmtBadge'), gmtBadgeLabel = $('gmtBadgeLabel'), gmtBadgeTime = $('gmtBadgeTime'), gmtToggleBtn = $('gmtToggleBtn');
 
 const CITIES = [
   ['local', 'Local Device Time', 'Current Location', '', '📍', 'Local'],
@@ -107,19 +109,29 @@ function formatTime(d) {
 
 let pinnedLocationIds = ['local', 'ny', 'london', 'tokyo', 'dubai', 'sydney'];
 let activeLocationId = 'local';
+let gmtLocationId = 'local';
+let isGmtEnabled = true;
 let isModalOpen = false;
 
 try {
   const sa = localStorage.getItem('aura_active_location');
   if (sa && CITY_MAP.has(sa)) activeLocationId = sa;
+  const sg = localStorage.getItem('aura_gmt_location');
+  if (sg && CITY_MAP.has(sg)) gmtLocationId = sg;
+  const ge = localStorage.getItem('aura_gmt_enabled');
+  if (ge !== null) isGmtEnabled = ge === 'true';
   const sp = JSON.parse(localStorage.getItem('aura_pinned_locations'));
   if (Array.isArray(sp)) pinnedLocationIds = sp.filter(id => CITY_MAP.has(id));
 } catch {}
 if (!pinnedLocationIds.includes(activeLocationId)) pinnedLocationIds.push(activeLocationId);
+if (!pinnedLocationIds.includes(gmtLocationId)) pinnedLocationIds.push(gmtLocationId);
 let activeCity = CITY_MAP.get(activeLocationId) || CITIES[0];
+let gmtCity = CITY_MAP.get(gmtLocationId) || CITIES[0];
 
 function saveState() {
   localStorage.setItem('aura_active_location', activeLocationId);
+  localStorage.setItem('aura_gmt_location', gmtLocationId);
+  localStorage.setItem('aura_gmt_enabled', String(isGmtEnabled));
   localStorage.setItem('aura_pinned_locations', JSON.stringify(pinnedLocationIds));
 }
 
@@ -145,6 +157,7 @@ function cityCardHtml(city, isPinned = false) {
   const offsetStr = getUtcOffsetString(offset);
   const diffStr = getRelativeDiffString(offset);
   const isActive = city.id === activeLocationId;
+  const isGmt = isGmtEnabled && city.id === gmtLocationId;
   const lDate = now.getDate(), cDate = d.getDate();
   const dayStr = cDate > lDate || (cDate === 1 && lDate > 27) ? 'Tomorrow' : (cDate < lDate || (lDate === 1 && cDate > 27) ? 'Yesterday' : 'Today');
 
@@ -164,6 +177,7 @@ function cityCardHtml(city, isPinned = false) {
       <div class="card-meta-row">
         <span class="card-diff">${diffStr} • ${dayStr}</span>
         <div class="card-actions">
+          ${isGmt ? '<span class="card-gmt-pill">GMT HAND</span>' : `<button class="card-btn card-gmt-btn set-gmt-btn" type="button" data-city-id="${city.id}">Set GMT</button>`}
           ${isActive ? '<span class="card-active-pill">ACTIVE DIAL</span>' : `<button class="card-btn set-dial-btn" type="button" data-city-id="${city.id}">Set on Dial</button>`}
           ${isPinned && city.id !== 'local' ? `<button class="card-remove-btn" type="button" data-city-id="${city.id}" title="Unpin city">✕</button>` : ''}
           ${!isPinned ? `<button class="card-btn pin-city-btn" type="button" data-city-id="${city.id}">+ Pin & Switch</button>` : ''}
@@ -176,16 +190,54 @@ function renderPinnedCards() {
   pinnedGrid.innerHTML = pinnedLocationIds.map(id => cityCardHtml(CITY_MAP.get(id), true)).join('');
 }
 
+const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+function updateComplications(activeDate = getCityDate(activeCity.tz), gmtDate = getCityDate(gmtCity.tz)) {
+  dateDay.textContent = WEEKDAYS[activeDate.getDay()];
+  dateNum.textContent = String(activeDate.getDate()).padStart(2, '0');
+  const pad = n => String(n).padStart(2, '0');
+  gmtBadgeLabel.textContent = gmtCity.id === 'local' ? 'LOCAL' : gmtCity.shortName.toUpperCase();
+  gmtBadgeTime.textContent = `${pad(gmtDate.getHours())}:${pad(gmtDate.getMinutes())}`;
+  gmtBadge.setAttribute('aria-label', `GMT Hand: ${gmtCity.name} ${pad(gmtDate.getHours())}:${pad(gmtDate.getMinutes())}`);
+}
+
+function setGmtEnabled(enabled) {
+  isGmtEnabled = enabled;
+  document.body.classList.toggle('gmt-hidden', !enabled);
+  gmtToggleBtn.classList.toggle('active', enabled);
+  gmtToggleBtn.setAttribute('aria-pressed', String(enabled));
+  saveState();
+  renderPinnedCards();
+  if (citySearchInput.value) handleSearch(citySearchInput.value);
+}
+
 function switchLocation(id) {
   activeLocationId = id;
   activeCity = CITY_MAP.get(id) || CITIES[0];
   if (!pinnedLocationIds.includes(id)) pinnedLocationIds.push(id);
   saveState();
-  updateHeaderLocation(activeCity);
+  const d = getCityDate(activeCity.tz);
+  updateHeaderLocation(activeCity, d);
+  updateComplications(d, getCityDate(gmtCity.tz));
+  pinnedBadge.textContent = pinnedLocationIds.length;
   renderPinnedCards();
   if (citySearchInput.value) handleSearch(citySearchInput.value);
   hr.style.transition = min.style.transition = 'transform 0.5s cubic-bezier(0.16, 1, 0.3, 1)';
   setTimeout(() => { hr.style.transition = min.style.transition = ''; }, 500);
+}
+
+function switchGmtLocation(id) {
+  gmtLocationId = id;
+  gmtCity = CITY_MAP.get(id) || CITIES[0];
+  if (!pinnedLocationIds.includes(id)) pinnedLocationIds.push(id);
+  if (!isGmtEnabled) setGmtEnabled(true);
+  else saveState();
+  updateComplications(getCityDate(activeCity.tz), getCityDate(gmtCity.tz));
+  pinnedBadge.textContent = pinnedLocationIds.length;
+  renderPinnedCards();
+  if (citySearchInput.value) handleSearch(citySearchInput.value);
+  gmtHand.style.transition = 'transform 0.5s cubic-bezier(0.16, 1, 0.3, 1)';
+  setTimeout(() => { gmtHand.style.transition = ''; }, 500);
 }
 
 function pinCity(id) {
@@ -201,6 +253,7 @@ function unpinCity(id) {
   if (id === 'local') return;
   pinnedLocationIds = pinnedLocationIds.filter(x => x !== id);
   if (activeLocationId === id) switchLocation('local');
+  if (gmtLocationId === id) switchGmtLocation('local');
   saveState();
   pinnedBadge.textContent = pinnedLocationIds.length;
   renderPinnedCards();
@@ -230,6 +283,8 @@ function updateLiveCardTimes() {
 worldModal.onclick = e => {
   const rm = e.target.closest('.card-remove-btn');
   if (rm) { e.stopPropagation(); return unpinCity(rm.dataset.cityId); }
+  const gmtBtn = e.target.closest('.set-gmt-btn');
+  if (gmtBtn) { e.stopPropagation(); return switchGmtLocation(gmtBtn.dataset.cityId); }
   const pin = e.target.closest('.pin-city-btn');
   if (pin) { e.stopPropagation(); pinCity(pin.dataset.cityId); return switchLocation(pin.dataset.cityId); }
   const set = e.target.closest('.set-dial-btn');
@@ -253,7 +308,8 @@ const toggleModal = open => {
   else { citySearchInput.value = ''; handleSearch(''); }
 };
 
-worldModalTrigger.onclick = headerLocDisplay.onclick = () => toggleModal(true);
+worldModalTrigger.onclick = headerLocDisplay.onclick = gmtBadge.onclick = () => toggleModal(true);
+gmtToggleBtn.onclick = () => setGmtEnabled(!isGmtEnabled);
 $('modalCloseBtn').onclick = () => toggleModal(false);
 worldModalBackdrop.onclick = e => e.target === worldModalBackdrop && toggleModal(false);
 window.onkeydown = e => e.key === 'Escape' && isModalOpen && toggleModal(false);
@@ -279,27 +335,46 @@ if (ticks) {
   ticks.innerHTML = Array.from({length: 60}, (_, i) => `<div class="tick${i % 5 ? '' : ' major'}" style="transform:rotate(${i * 6}deg) translateY(${i % 5 ? 'calc(-0.5 * var(--size) + 11px)' : 'calc(-0.5 * var(--size) + 14px)'})"></div>`).join('');
 }
 
+if (bezelGmtRing) {
+  bezelGmtRing.innerHTML = Array.from({length: 24}, (_, i) => {
+    const deg = i * 15;
+    const isEven = i % 2 === 0;
+    const label = i === 0 ? '24' : String(i);
+    const isCardinal = i % 6 === 0;
+    const inner = isEven ? label : '<span class="bezel-gmt-dot"></span>';
+    return `<div class="bezel-gmt-mark${isCardinal ? ' cardinal' : ''}" style="transform:rotate(${deg}deg) translateY(calc(-0.5 * var(--size) - 9px)) rotate(${-deg}deg)">${inner}</div>`;
+  }).join('');
+}
+
+setGmtEnabled(isGmtEnabled);
 updateHeaderLocation(activeCity);
+updateComplications();
 pinnedBadge.textContent = pinnedLocationIds.length;
 renderPinnedCards();
 
-let lastSec = 0, hrDeg = 0, minDeg = 0;
+let lastSec = 0, hrDeg = 0, minDeg = 0, gmtDeg = 0;
 const shortest = (cur, target) => cur + ((target - (cur % 360) + 540) % 360) - 180;
 
 function updateClock() {
-  const d = getCityDate(activeCity.tz);
+  const now = new Date();
+  const d = getCityDate(activeCity.tz, now);
+  const gmtD = getCityDate(gmtCity.tz, now);
   const ms = d.getMilliseconds(), s = d.getSeconds() + ms / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
+  const gmtH24 = gmtD.getHours() + gmtD.getMinutes() / 60 + gmtD.getSeconds() / 3600;
   sec.style.setProperty('--sec', `${s * 6}deg`);
   minDeg = shortest(minDeg, m * 6);
   hrDeg = shortest(hrDeg, h * 30);
+  gmtDeg = shortest(gmtDeg, gmtH24 * 15);
   min.style.setProperty('--min', `${minDeg}deg`);
   hr.style.setProperty('--hr', `${hrDeg}deg`);
+  gmtHand.style.setProperty('--gmt', `${gmtDeg}deg`);
 
   const secFloor = Math.floor(d.getTime() / 1000);
   if (secFloor !== lastSec) {
     lastSec = secFloor;
     const f = formatTime(d);
     headerLocTime.textContent = `${f.time} ${f.ampm}`;
+    updateComplications(d, gmtD);
     if (isModalOpen) updateLiveCardTimes();
   }
   requestAnimationFrame(updateClock);

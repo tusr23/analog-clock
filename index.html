@@ -47,7 +47,8 @@
   </header>
 
   <main class="clock-stage">
-    <div class="clock-bezel">
+    <div class="clock-bezel" id="clockBezel">
+      <div class="bezel-gmt-ring" id="bezelGmtRing" aria-hidden="true"></div>
       <div class="clock" id="clock">
         <div class="ticks-container" id="ticks"></div>
 
@@ -74,6 +75,21 @@
           <span class="brand-sub" id="brandSub">AUTOMATIC</span>
         </div>
 
+        <div class="date-window" id="dateWindow" aria-label="Active Location Date">
+          <span class="date-day" id="dateDay">SAT</span>
+          <span class="date-divider"></span>
+          <span class="date-num" id="dateNum">26</span>
+        </div>
+
+        <button class="gmt-badge" id="gmtBadge" type="button" title="Dual-Time GMT Reference (Click to change city)">
+          <span class="gmt-badge-top">
+            <span class="gmt-badge-dot"></span>
+            <span class="gmt-badge-label" id="gmtBadgeLabel">LOCAL</span>
+          </span>
+          <span class="gmt-badge-time" id="gmtBadgeTime">20:46</span>
+        </button>
+
+        <div id="gmtHand" class="hand gmt-hand" aria-hidden="true"></div>
         <div id="hour" class="hand hour-hand"></div>
         <div id="min" class="hand min-hand"></div>
         <div id="sec" class="hand sec-hand"></div>
@@ -83,7 +99,7 @@
     </div>
   </main>
 
-  <nav class="theme-dock" aria-label="Clock Theme Switcher">
+  <nav class="theme-dock" aria-label="Clock Theme & Complication Controls">
     <div class="theme-dock-inner">
       <div class="theme-options" role="radiogroup" aria-label="Watch Themes">
         <button class="theme-btn active" data-theme="cyber" role="radio" aria-checked="true" aria-label="Cyber Edition">
@@ -99,6 +115,11 @@
           <span class="theme-name">Stealth</span>
         </button>
       </div>
+      <span class="dock-divider" aria-hidden="true"></span>
+      <button class="gmt-toggle-btn active" id="gmtToggleBtn" type="button" aria-pressed="true" title="Toggle 24-Hour Dual-Time GMT Hand">
+        <span class="gmt-toggle-dot"></span>
+        <span>GMT</span>
+      </button>
     </div>
   </nav>
 
@@ -134,7 +155,7 @@
         <div class="pinned-section" id="pinnedSection">
           <div class="section-header-row">
             <span class="section-label">Pinned World Locations</span>
-            <span class="section-tip">Click any location card to sync the primary dial</span>
+            <span class="section-tip">Sync the primary dial or assign the 24h GMT hand</span>
           </div>
           <div class="pinned-grid" id="pinnedGrid"></div>
         </div>
